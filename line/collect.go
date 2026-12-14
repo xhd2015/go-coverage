@@ -113,8 +113,8 @@ func CollectChanges(forChangedFiles func(fn func(file string, oldFile string, ne
 }
 
 func Diff(newContent string, oldContent string) (*model.LineChanges, error) {
-	newLines := strings.Split(newContent, "\n")
-	oldLines := strings.Split(oldContent, "\n")
+	newLines := splitLines(newContent)
+	oldLines := splitLines(oldContent)
 
 	changes, err := diff.DiffChanges(oldLines, newLines)
 	if err != nil {
@@ -126,4 +126,24 @@ func Diff(newContent string, oldContent string) (*model.LineChanges, error) {
 		OldLineCount: int64(len(oldLines)),
 		Changes:      changes,
 	}, nil
+}
+
+// splitLines splits content into real lines.
+//
+// strings.Split would count the empty tail after a trailing newline as an extra
+// line: "a\nb\n" becomes ["a","b",""] and reports 3 lines for a 2-line file.
+// That phantom line then flows into NewLineCount, which ForeachLineMapping uses
+// as an exclusive upper bound, so every diff reports one line past the end of the
+// file. Those phantom lines carry no source token, so nothing marks them
+// empty/no-probe and they silently inflate a coverage denominator.
+func splitLines(content string) []string {
+	if content == "" {
+		return nil
+	}
+	lines := strings.Split(content, "\n")
+	if len(lines) > 0 && lines[len(lines)-1] == "" {
+		// A trailing newline terminates the last line; it does not start one.
+		lines = lines[:len(lines)-1]
+	}
+	return lines
 }
